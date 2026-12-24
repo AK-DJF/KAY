@@ -609,7 +609,9 @@ def _message_erreur_ia(e: Exception) -> str:
         if code == 401:
             return "clé API refusée par OpenRouter (401) — vérifiez OPENROUTER_API_KEY dans .env"
         if code in (400, 404) and "model" in e.response.text.lower():
-            return f"modèle « {OPENROUTER_MODEL} » inconnu ou indisponible sur OpenRouter — corrigez OPENROUTER_MODEL dans .env"
+            detail = " ".join(e.response.text.split())[:250]
+            return (f"OpenRouter a refusé la requête ({code}) avec le modèle « {OPENROUTER_MODEL} » — "
+                    f"réponse OpenRouter : {detail}")
         if code == 402:
             detail = " ".join(e.response.text.split())[:200]
             return ("crédits insuffisants pour cette clé (402) — rechargez le compte sur openrouter.ai, ou vérifiez "
