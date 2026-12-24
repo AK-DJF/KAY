@@ -621,6 +621,7 @@
                           <option value="khabir">Khabir</option>
                         </select>
                         <button @click="exporterFec()" class="px-2.5 py-1 bg-zinc-700 hover:bg-zinc-600 text-white text-xs rounded-lg">Export</button>
+                        <button @click="numeroterPieces()" title="Numéroter automatiquement les pièces de ce relevé" class="px-2.5 py-1 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs rounded-lg">N° pièces</button>
                         <button @click="supprimerReleve()" class="px-2.5 py-1 bg-zinc-100 hover:bg-rose-100 text-zinc-600 hover:text-rose-700 text-xs rounded-lg">Supprimer</button>
                       </div>
                     </div>
@@ -656,7 +657,7 @@
                             <th class="w-8 py-2">
                               <input type="checkbox" :checked="mouvements.length > 0 && mouvementsSelectionnes.size === mouvements.length" @change="basculerToutSelectionner($event.target.checked)">
                             </th>
-                            <th class="text-left py-2">Date</th><th class="text-left py-2">Libellé</th>
+                            <th class="text-left py-2">Date</th><th class="text-left py-2 pr-2">N° pièce</th><th class="text-left py-2">Libellé</th>
                             <th class="text-right py-2">Débit</th><th class="text-right py-2">Crédit</th>
                             <th class="text-left py-2 pl-3">Tiers</th>
                             <th class="text-left py-2 pl-3">Compte comptable</th>
@@ -669,6 +670,7 @@
                           <tr x-show="ajoutMouvement" x-cloak class="border-b border-zinc-200/70 bg-violet-50/60">
                             <td class="py-2 text-[10px] text-violet-700">Nouveau</td>
                             <td class="py-2"><input type="date" x-model="nouveauMouvement.date" class="w-32 px-1 py-0.5 text-xs"></td>
+                            <td class="py-2 pr-2"><input type="text" x-model="nouveauMouvement.numero_piece" placeholder="Auto" class="w-24 px-1 py-0.5 text-xs"></td>
                             <td class="py-2"><input type="text" x-model="nouveauMouvement.libelle" placeholder="Libellé" class="w-full px-1 py-0.5 text-xs"></td>
                             <td class="py-2 text-right"><input type="text" inputmode="decimal" x-model="nouveauMouvement.debit" placeholder="Débit" class="w-24 px-1 py-0.5 text-xs text-right"></td>
                             <td class="py-2 text-right"><input type="text" inputmode="decimal" x-model="nouveauMouvement.credit" placeholder="Crédit" class="w-24 px-1 py-0.5 text-xs text-right"></td>
@@ -688,6 +690,10 @@
                               <td class="py-2 text-zinc-500 font-mono whitespace-nowrap">
                                 <span x-show="!edit" x-text="fmtDate(m.date)"></span>
                                 <input x-show="edit" x-cloak type="date" x-model="f.date" class="w-32 px-1 py-0.5 text-xs">
+                              </td>
+                              <td class="py-2 pr-2 text-zinc-500 font-mono whitespace-nowrap text-[11px]">
+                                <span x-show="!edit" x-text="m.numero_piece || '—'"></span>
+                                <input x-show="edit" x-cloak type="text" x-model="f.numero_piece" class="w-24 px-1 py-0.5 text-xs">
                               </td>
                               <td class="py-2 text-zinc-700">
                                 <span x-show="!edit" x-text="m.libelle"></span>
@@ -777,7 +783,7 @@
                                 <template x-if="!edit">
                                   <span>
                                     <button type="button" title="Modifier"
-                                            @click="f = { date: m.date, libelle: m.libelle, debit: m.debit ?? '', credit: m.credit ?? '' }; edit = true"
+                                            @click="f = { date: m.date, numero_piece: m.numero_piece || '', libelle: m.libelle, debit: m.debit ?? '', credit: m.credit ?? '' }; edit = true"
                                             class="px-1 opacity-60 hover:opacity-100">✏️</button>
                                     <button type="button" title="Supprimer" @click="supprimerMouvement(m)" class="px-1 opacity-60 hover:opacity-100">🗑</button>
                                   </span>
@@ -794,6 +800,7 @@
                         </tbody>
                         <tfoot>
                           <tr class="border-t-2 border-zinc-300 font-medium">
+                            <td></td>
                             <td></td>
                             <td></td>
                             <td class="py-2 text-zinc-500 uppercase tracking-wider text-[11px]">Total</td>
@@ -1374,7 +1381,7 @@ function app() {
         this.testIa = '✗ Erreur réseau'
       }
     },
-    nouveauMouvement: { date: '', libelle: '', debit: '', credit: '' },
+    nouveauMouvement: { date: '', numero_piece: '', libelle: '', debit: '', credit: '' },
 
     get ecartReleve() {
       const r = this.releveCourant
@@ -1762,7 +1769,7 @@ function app() {
       if (!String(f.libelle || '').trim()) { alert('Libellé requis.'); return false }
       const r = await fetch(`/api/mouvements/${m.id}`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date: f.date || null, libelle: f.libelle, ...ms }),
+        body: JSON.stringify({ date: f.date || null, numero_piece: f.numero_piece ?? null, libelle: f.libelle, ...ms }),
       })
       return this.apresCorrectionReleve(r)
     },
@@ -1777,7 +1784,7 @@ function app() {
     ouvrirAjoutMouvement() {
       const r = this.releveCourant
       const jour = r ? `${r.annee}-${String(r.mois).padStart(2, '0')}-01` : ''
-      this.nouveauMouvement = { date: jour, libelle: '', debit: '', credit: '' }
+      this.nouveauMouvement = { date: jour, numero_piece: '', libelle: '', debit: '', credit: '' }
       this.ajoutMouvement = true
     },
 
@@ -1788,9 +1795,27 @@ function app() {
       if (!f.libelle.trim()) { alert('Libellé requis.'); return }
       const r = await fetch(`/api/releves/${this.releveSelectionne}/mouvements`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date: f.date || null, libelle: f.libelle, ...ms }),
+        body: JSON.stringify({ date: f.date || null, numero_piece: f.numero_piece || null, libelle: f.libelle, ...ms }),
       })
       if (await this.apresCorrectionReleve(r)) this.ajoutMouvement = false
+    },
+
+    async numeroterPieces() {
+      const r0 = this.releveCourant
+      if (!r0) return
+      const compte = this.comptes.find(c => c.id === r0.compte_id) || {}
+      const prefixe = prompt(
+        'Préfixe des numéros de pièce pour ce compte (ex. BQ, BQ1, CIH).\n' +
+        `Les pièces seront numérotées <préfixe>${String(r0.annee % 100).padStart(2, '0')}${String(r0.mois).padStart(2, '0')}-001, -002… dans l'ordre des dates.`,
+        compte.prefixe_piece_effectif || 'BQ'
+      )
+      if (prefixe === null) return
+      const ecraser = confirm('Renuméroter TOUTES les lignes du relevé ?\n\nOK = tout renuméroter\nAnnuler = numéroter seulement les lignes sans numéro')
+      const r = await fetch(`/api/releves/${this.releveSelectionne}/numeroter-pieces`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefixe, ecraser }),
+      })
+      if (await this.apresCorrectionReleve(r) && this.societeSelectionnee) await this.chargerComptes(this.societeSelectionnee)
     },
 
     async corrigerSoldes() {

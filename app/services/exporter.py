@@ -35,21 +35,22 @@ def _feuille_mouvements(wb, titre: str, mouvements: list[Mouvement]):
     ws = wb.create_sheet(titre) if wb.sheetnames != ["Sheet"] else wb.active
     ws.title = titre
 
-    _entete(ws, ["Date", "Libellé", "Débit", "Crédit", "Catégorie"])
+    _entete(ws, ["Date", "N° pièce", "Libellé", "Débit", "Crédit", "Catégorie"])
 
     for i, m in enumerate(mouvements, start=2):
         ws.cell(row=i, column=1, value=m.date.strftime("%d/%m/%Y") if m.date else "")
-        ws.cell(row=i, column=2, value=m.libelle)
-        c_d = ws.cell(row=i, column=3, value=m.debit)
-        c_c = ws.cell(row=i, column=4, value=m.credit)
-        ws.cell(row=i, column=5, value=m.categorie)
+        ws.cell(row=i, column=2, value=m.numero_piece or "")
+        ws.cell(row=i, column=3, value=m.libelle)
+        c_d = ws.cell(row=i, column=4, value=m.debit)
+        c_c = ws.cell(row=i, column=5, value=m.credit)
+        ws.cell(row=i, column=6, value=m.categorie)
 
         for cell in (c_d, c_c):
             if cell.value is not None:
                 cell.number_format = "#,##0.00"
 
         if i % 2 == 0:
-            for col in range(1, 6):
+            for col in range(1, 7):
                 ws.cell(row=i, column=col).fill = PatternFill(
                     start_color="EBF3FB", end_color="EBF3FB", fill_type="solid"
                 )
@@ -57,10 +58,10 @@ def _feuille_mouvements(wb, titre: str, mouvements: list[Mouvement]):
         if m.debit:  c_d.font = Font(color="C00000")
         if m.credit: c_c.font = Font(color="375623")
 
-        for col in range(1, 6):
+        for col in range(1, 7):
             ws.cell(row=i, column=col).border = BORDURE
 
-    largeurs = {"A": 14, "B": 60, "C": 14, "D": 14, "E": 22}
+    largeurs = {"A": 14, "B": 16, "C": 60, "D": 14, "E": 14, "F": 22}
     for col, larg in largeurs.items():
         ws.column_dimensions[col].width = larg
     ws.freeze_panes = "A2"
@@ -173,10 +174,11 @@ def exporter_consolide_excel(
 def exporter_csv(mouvements: list[Mouvement]) -> io.StringIO:
     buf = io.StringIO()
     writer = csv.writer(buf, delimiter=";", quoting=csv.QUOTE_MINIMAL)
-    writer.writerow(["Date", "Libelle", "Debit", "Credit", "Categorie"])
+    writer.writerow(["Date", "Num piece", "Libelle", "Debit", "Credit", "Categorie"])
     for m in mouvements:
         writer.writerow([
             m.date.strftime("%d/%m/%Y") if m.date else "",
+            m.numero_piece or "",
             m.libelle,
             f"{m.debit:.2f}".replace(".", ",") if m.debit else "",
             f"{m.credit:.2f}".replace(".", ",") if m.credit else "",

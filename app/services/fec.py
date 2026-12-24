@@ -75,7 +75,7 @@ def generer_lignes_fec(
             "JournalCode": journal_code, "JournalLib": journal_code,
             "EcritureNum": str(numero), "EcritureDate": date_str,
             "CompAuxNum": "", "CompAuxLib": "",
-            "PieceRef": "", "PieceDate": date_str,
+            "PieceRef": m.numero_piece or "", "PieceDate": date_str,
             "EcritureLib": m.libelle,
             "ValidDate": "", "Montantdevise": "", "Idevise": "",
             "DateRglt": "", "ModeRglt": "", "NatOp": "", "IdClient": "",

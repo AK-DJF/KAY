@@ -251,6 +251,8 @@ def _compte_to_dict(c: CompteBancaire) -> dict:
         "numero_compte_comptable": c.numero_compte_comptable,
         "derniers_chiffres": c.derniers_chiffres,
         "journal_comptable": c.journal_comptable,
+        "prefixe_piece": c.prefixe_piece,
+        "prefixe_piece_effectif": _prefixe_piece(c),
         "nb_releves": len(c.releves),
     }
 
@@ -771,6 +773,8 @@ async def upload_releve(
                 releve_id=releve.id, date=t.date, libelle=t.libelle,
                 debit=t.debit, credit=t.credit, categorie=t.categorie,
             ))
+        db.flush()
+        _numeroter_pieces(db, releve)
 
         if statut == "ecart":
             db.add(Anomalie(
@@ -846,6 +850,7 @@ def get_mouvements(releve_id: int, user: dict = Depends(utilisateur_courant)):
                 "tiers": {"id": m.tiers.id, "numero_compte": m.tiers.numero_compte, "intitule": m.tiers.intitule, "type": m.tiers.type} if m.tiers else None,
                 "taux_tva": _taux_tva_to_dict(m.taux_tva) if m.taux_tva else None,
                 "date_dernier_export": m.date_dernier_export.isoformat() if m.date_dernier_export else None,
+                "numero_piece": m.numero_piece,
             }
             for m in mouvements
         ]
@@ -918,6 +923,7 @@ DateMouvement = date  # alias : un champ nommé « date » masquerait le type da
 
 
 class MouvementPayload(BaseModel):
+    numero_piece: Optional[str] = None
     date: Optional[DateMouvement] = None
     libelle: Optional[str] = None
     montant: Optional[float] = None
@@ -940,6 +946,8 @@ def modifier_mouvement(mouvement_id: int, payload: MouvementPayload, user: dict 
             raise HTTPException(status_code=404, detail="Mouvement introuvable")
         if payload.date is not None:
             m.date = payload.date
+        if payload.numero_piece is not None:
+            m.numero_piece = payload.numero_piece.strip() or None
         if payload.libelle is not None:
             if not payload.libelle.strip():
                 raise HTTPException(status_code=400, detail="Libellé requis")
@@ -979,10 +987,66 @@ def ajouter_mouvement(releve_id: int, payload: MouvementPayload, user: dict = De
             libelle=payload.libelle.strip(),
             debit=payload.montant if payload.sens == "debit" else None,
             credit=payload.montant if payload.sens == "credit" else None,
+            numero_piece=(payload.numero_piece or "").strip() or None,
         )
         db.add(m)
         db.flush()
+        if not m.numero_piece:
+            _numeroter_pieces(db, releve)
         return {"ok": True, "mouvement_id": m.id, **_recalculer_releve(db, releve)}
+
+
+# ── Numéros de pièce (évolution du 2026-11-25) ────────────────────────────────
+
+def _prefixe_piece(compte: CompteBancaire) -> str:
+    return (compte.prefixe_piece or compte.journal_comptable or "BQ").strip()
+
+
+def _numeroter_pieces(db, releve: Releve, ecraser: bool = False) -> int:
+    """Numérote les mouvements d'un relevé dans l'ordre des dates : <préfixe><AA><MM>-<NNN>
+    (ex. BQ2602-001). Sans `ecraser`, seuls les mouvements sans numéro en reçoivent un, à la
+    suite du plus grand numéro déjà attribué dans le relevé. Retourne le nombre numéroté."""
+    compte = db.query(CompteBancaire).filter(CompteBancaire.id == releve.compte_id).first()
+    base = f"{_prefixe_piece(compte)}{releve.annee % 100:02d}{releve.mois:02d}-"
+    mouvements = (
+        db.query(Mouvement).filter(Mouvement.releve_id == releve.id)
+        .order_by(Mouvement.date, Mouvement.id).all()
+    )
+    suivant = 1
+    if not ecraser:
+        for m in mouvements:
+            if m.numero_piece and m.numero_piece.startswith(base) and m.numero_piece[len(base):].isdigit():
+                suivant = max(suivant, int(m.numero_piece[len(base):]) + 1)
+    nombre = 0
+    for m in mouvements:
+        if ecraser or not m.numero_piece:
+            m.numero_piece = f"{base}{suivant:03d}"
+            suivant += 1
+            nombre += 1
+    return nombre
+
+
+class NumerotationPayload(BaseModel):
+    prefixe: Optional[str] = None
+    ecraser: bool = False
+
+
+@app.post("/api/releves/{releve_id}/numeroter-pieces")
+def numeroter_pieces_releve(releve_id: int, payload: NumerotationPayload, user: dict = Depends(utilisateur_courant)):
+    """(Re)numérote les pièces d'un relevé ; un préfixe fourni est enregistré sur le compte
+    bancaire et servira aussi aux prochains imports."""
+    with get_db() as db:
+        releve = db.query(Releve).filter(Releve.id == releve_id).first()
+        if not releve:
+            raise HTTPException(status_code=404, detail="Relevé introuvable")
+        if payload.prefixe is not None:
+            prefixe = payload.prefixe.strip()
+            if len(prefixe) > 12:
+                raise HTTPException(status_code=400, detail="Préfixe trop long (12 caractères maximum)")
+            compte = db.query(CompteBancaire).filter(CompteBancaire.id == releve.compte_id).first()
+            compte.prefixe_piece = prefixe or None
+        nombre = _numeroter_pieces(db, releve, ecraser=payload.ecraser)
+        return {"ok": True, "numerotes": nombre}
 
 
 class SoldesPayload(BaseModel):

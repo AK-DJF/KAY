@@ -83,6 +83,7 @@ class CompteBancaire(Base):
     numero_compte_comptable = Column(String, nullable=True)   # compte du plan comptable rattaché (ex. 51220000)
     derniers_chiffres       = Column(String, nullable=True)   # 4 derniers chiffres du relevé, identification visuelle
     journal_comptable       = Column(String, nullable=True)   # code journal (ex. BQ1) — utilisé aussi comme libellé
+    prefixe_piece           = Column(String, nullable=True)   # préfixe des n° de pièce (défaut : code journal, sinon « BQ »)
 
     societe  = relationship("Societe", back_populates="comptes")
     releves  = relationship("Releve", back_populates="compte", cascade="all, delete-orphan")
@@ -141,6 +142,10 @@ class Mouvement(Base):
     # Date du dernier export (Excel ou FEC) incluant ce mouvement — NULL si jamais exporté
     # (évolution du 2026-08-04, sélection + suivi d'export ligne par ligne).
     date_dernier_export = Column(DateTime, nullable=True)
+
+    # N° de pièce comptable (ex. BQ2602-001), numéroté automatiquement à l'import et modifiable ;
+    # repris dans PieceRef du FEC et dans les exports Excel/CSV.
+    numero_piece = Column(String, nullable=True)
 
     releve   = relationship("Releve", back_populates="mouvements")
     tiers    = relationship("Tiers")
@@ -296,7 +301,7 @@ def init_db():
         if cols_comptes and "mois_debut_exercice" not in cols_comptes:
             conn.execute(text("ALTER TABLE comptes_bancaires ADD COLUMN mois_debut_exercice INTEGER DEFAULT 1"))
             conn.commit()
-        for col in ("numero_compte_bancaire", "numero_compte_comptable", "derniers_chiffres", "journal_comptable"):
+        for col in ("numero_compte_bancaire", "numero_compte_comptable", "derniers_chiffres", "journal_comptable", "prefixe_piece"):
             if cols_comptes and col not in cols_comptes:
                 conn.execute(text(f"ALTER TABLE comptes_bancaires ADD COLUMN {col} VARCHAR"))
                 conn.commit()
@@ -310,6 +315,9 @@ def init_db():
             conn.commit()
         if cols_mouvements and "date_dernier_export" not in cols_mouvements:
             conn.execute(text("ALTER TABLE mouvements ADD COLUMN date_dernier_export DATETIME"))
+            conn.commit()
+        if cols_mouvements and "numero_piece" not in cols_mouvements:
+            conn.execute(text("ALTER TABLE mouvements ADD COLUMN numero_piece VARCHAR"))
             conn.commit()
 
         cols_factures = [r[1] for r in conn.execute(text("PRAGMA table_info(factures)")).fetchall()]
